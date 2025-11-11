@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <h1 class="h3 mb-4">Inventory Management</h1>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>Product</th>
+                        <th>Category</th>
+                        <th>Current Stock</th>
+                        <th>Low Stock Threshold</th>
+                        <th>Status</th>
+                        <th>Update Stock</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in inventory_items %}
+                    <tr>
+                        <td>
+                            <strong>{{ item.name }}</strong>
+                            <br><small class="text-muted">SKU: {{ item.id }}</small>
+                        </td>
+                        <td>{{ item.category or 'Uncategorized' }}</td>
+                        <td>
+                            <span class="badge bg-{{ 'danger' if item.quantity <= item.low_stock_threshold else 'success' }} fs-6">
+                                {{ item.quantity }}
+                            </span>
+                        </td>
+                        <td>{{ item.low_stock_threshold }}</td>
+                        <td>
+                            {% if item.quantity == 0 %}
+                                <span class="badge bg-danger">Out of Stock</span>
+                            {% elif item.quantity <= item.low_stock_threshold %}
+                                <span class="badge bg-warning">Low Stock</span>
+                            {% else %}
+                                <span class="badge bg-success">In Stock</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="input-group input-group-sm" style="width: 150px;">
+                                <input type="number" 
+                                       class="form-control inventory-quantity" 
+                                       data-product-id="{{ item.id }}"
+                                       value="{{ item.quantity }}"
+                                       min="0">
+                                <button class="btn btn-outline-primary update-inventory" 
+                                        data-product-id="{{ item.id }}">
+                                    <i class="fas fa-save"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Update inventory
+    document.querySelectorAll('.update-inventory').forEach(button => {
+        button.addEventListener('click', function() {
+            const productId = this.dataset.productId;
+            const input = document.querySelector(`.inventory-quantity[data-product-id="${productId}"]`);
+            const newQuantity = parseInt(input.value);
+            
+            if (isNaN(newQuantity) || newQuantity < 0) {
+                alert('Please enter a valid quantity');
+                return;
+            }
+            
+            fetch('/api/inventory/update', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    product_id: productId,
+                    quantity: newQuantity
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    location.reload();
+                } else {
+                    alert('Error updating inventory');
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('Error updating inventory');
+            });
+        });
+    });
+});
+</script>
+{% endblock %}
