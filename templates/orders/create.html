@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1>Create Order</h1>
+<form method="POST">
+    <div class="mb-3">
+        <label class="form-label">Customer</label>
+        <select name="customer_id" class="form-select">
+            {% for c in customers %}
+            <option value="{{ c.id }}">{{ c.name }} ({{ c.email }})</option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">Order Items (JSON)</label>
+        <textarea name="order_items" class="form-control" rows="6">[]</textarea>
+        <small class="text-muted">Provide a JSON array of items, each with product_id, price and quantity, e.g. [{"product_id":1, "price":12.5, "quantity":2}]</small>
+    </div>
+
+    <div class="d-grid">
+        <button class="btn btn-primary">Create Order</button>
+    </div>
+</form>
+{% endblock %}

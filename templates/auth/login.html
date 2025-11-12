@@ -11,27 +11,87 @@
                     <p class="text-muted">Sign in to your account</p>
                 </div>
                 
-                <form method="POST">
+        <form method="POST" id="loginForm">
+
+                    <div class="mb-3 d-flex gap-2 justify-content-center">
+                        <button type="button" class="btn btn-outline-primary login-type active" data-type="user">User</button>
+                        <button type="button" class="btn btn-outline-secondary login-type" data-type="admin">Admin</button>
+                    </div>
+
+                    <input type="hidden" name="login_as" id="login_as" value="user">
+
                     <div class="mb-3">
                         <label for="email" class="form-label">Email</label>
                         <input type="email" class="form-control" id="email" name="email" required>
                     </div>
-                    
+
                     <div class="mb-3">
                         <label for="password" class="form-label">Password</label>
                         <input type="password" class="form-control" id="password" name="password" required>
                     </div>
-                    
+
                     <div class="d-grid">
                         <button type="submit" class="btn btn-primary btn-lg">Sign In</button>
                     </div>
                 </form>
-                
-                <div class="text-center mt-3">
-                    <p class="mb-0">Don't have an account? <a href="{{ url_for('register') }}">Register here</a></p>
-                </div>
+
+        <div class="text-center mt-3">
+          <p class="mb-0">Don't have an account? <a href="{{ url_for('register') }}" id="registerLink">Register here</a></p>
+        </div>
             </div>
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script>
+document.addEventListener('DOMContentLoaded', function(){
+  // Toggle login type buttons (user/admin)
+  const typeButtons = document.querySelectorAll('.login-type');
+  const loginAs = document.getElementById('login_as');
+  typeButtons.forEach(btn => {
+    btn.addEventListener('click', function(){
+      typeButtons.forEach(b=>b.classList.remove('active'));
+      this.classList.add('active');
+      loginAs.value = this.dataset.type;
+      // update styles
+      typeButtons.forEach(b=>{
+        if (b.classList.contains('active')){
+          b.classList.remove('btn-outline-primary','btn-outline-secondary');
+          b.classList.add(b.dataset.type === 'user' ? 'btn-primary' : 'btn-secondary');
+        } else {
+          b.classList.remove('btn-primary','btn-secondary');
+          b.classList.add(b.dataset.type === 'user' ? 'btn-outline-primary' : 'btn-outline-secondary');
+        }
+      });
+      updateRegisterLink();
+    });
+  });
+
+  // Disable register link when 'user' is selected (per spec)
+  const registerLink = document.getElementById('registerLink');
+  const origRegisterHref = registerLink ? registerLink.getAttribute('href') : null;
+  function updateRegisterLink(){
+    if (!registerLink) return;
+    if (loginAs.value === 'user'){
+      // disable
+      registerLink.removeAttribute('href');
+      registerLink.classList.add('text-muted');
+      registerLink.style.pointerEvents = 'none';
+      registerLink.setAttribute('aria-disabled','true');
+    } else {
+      // enable
+      if (origRegisterHref) registerLink.setAttribute('href', origRegisterHref);
+      registerLink.classList.remove('text-muted');
+      registerLink.style.pointerEvents = '';
+      registerLink.removeAttribute('aria-disabled');
+    }
+  }
+
+  // initial state
+  updateRegisterLink();
+});
+</script>
 {% endblock %}

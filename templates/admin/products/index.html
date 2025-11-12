@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1>Products (Admin)</h1>
+<p><a class="btn btn-primary" href="{{ url_for('admin_add_product') }}">Add Product</a></p>
+<table class="table table-striped">
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>Name</th>
+            <th>Price</th>
+            <th>Quantity</th>
+            <th>Category</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for p in products %}
+        <tr>
+            <td>{{ p.id }}</td>
+            <td>{{ p.name }}</td>
+            <td>{{ p.price }}</td>
+            <td>{{ p.quantity }}</td>
+            <td>{{ p.category }}</td>
+            <td>
+                <a class="btn btn-sm btn-secondary" href="{{ url_for('admin_edit_product', id=p.id) }}">Edit</a>
+                <a class="btn btn-sm btn-danger" href="{{ url_for('admin_delete_product', id=p.id) }}" onclick="return confirm('Delete this product?');">Delete</a>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endblock %}

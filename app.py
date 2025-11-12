@@ -4,6 +4,7 @@ from flask_login import LoginManager, UserMixin, login_user, login_required, log
 from werkzeug.security import generate_password_hash, check_password_hash
 from datetime import datetime
 import json
+from functools import wraps
 
 # Initialize extensions
 # Use the single SQLAlchemy instance declared in `models.py` to avoid multiple instances
@@ -30,25 +31,44 @@ def create_app():
     @app.route('/')
     def index():
         if current_user.is_authenticated:
+            # Send admins to the admin dashboard, regular users to their dashboard
+            if getattr(current_user, 'role', 'user') == 'admin':
+                return redirect(url_for('admin_dashboard'))
             return redirect(url_for('dashboard'))
         return redirect(url_for('login'))
 
     @app.route('/login', methods=['GET', 'POST'])
     def login():
         if current_user.is_authenticated:
+            if getattr(current_user, 'role', 'user') == 'admin':
+                return redirect(url_for('admin_dashboard'))
             return redirect(url_for('dashboard'))
             
         if request.method == 'POST':
+            # role choice from the login form: 'user' or 'admin'
+            login_as = request.form.get('login_as', 'user')
             email = request.form.get('email')
             password = request.form.get('password')
             user = User.query.filter_by(email=email).first()
-            
-            if user and check_password_hash(user.password, password):
-                login_user(user)
-                next_page = request.args.get('next')
-                return redirect(next_page) if next_page else redirect(url_for('dashboard'))
+
+            if not user:
+                # Show explicit not-found message
+                flash(f"{login_as.capitalize()} account does not exist.", 'error')
             else:
-                flash('Invalid email or password', 'error')
+                if not check_password_hash(user.password, password):
+                    flash('Invalid password', 'error')
+                else:
+                    # Enforce selected login type matches user's role
+                    if login_as == 'admin' and user.role != 'admin':
+                        flash('This account is not an admin account. Choose User or use an admin account.', 'error')
+                    elif login_as == 'user' and user.role != 'user':
+                        flash('This account is not a regular user account. Choose Admin or use a user account.', 'error')
+                    else:
+                        login_user(user)
+                        next_page = request.args.get('next')
+                        if next_page:
+                            return redirect(next_page)
+                        return redirect(url_for('admin_dashboard')) if user.role == 'admin' else redirect(url_for('dashboard'))
         
         return render_template('auth/login.html')
 
@@ -78,6 +98,172 @@ def create_app():
             return redirect(url_for('login'))
 
         return render_template('auth/register.html', form=form)
+
+    # Admin helper decorator
+    def admin_required(f):
+        @wraps(f)
+        def decorated_function(*args, **kwargs):
+            if not current_user.is_authenticated:
+                return redirect(url_for('login'))
+            if getattr(current_user, 'role', 'user') != 'admin':
+                flash('You do not have permission to access this page.', 'error')
+                return redirect(url_for('dashboard'))
+            return f(*args, **kwargs)
+        return decorated_function
+
+    # Admin dashboard and user management
+    @app.route('/admin/dashboard')
+    @login_required
+    @admin_required
+    def admin_dashboard():
+        total_users = User.query.count()
+        total_products = Product.query.count()
+        total_orders = Order.query.count()
+        return render_template('admin/dashboard.html', total_users=total_users, total_products=total_products, total_orders=total_orders)
+
+    @app.route('/admin/users')
+    @login_required
+    @admin_required
+    def admin_users():
+        users = User.query.order_by(User.created_at.desc()).all()
+        return render_template('admin/users/index.html', users=users)
+
+    @app.route('/admin/users/add', methods=['GET', 'POST'])
+    @login_required
+    @admin_required
+    def admin_add_user():
+        if request.method == 'POST':
+            name = request.form.get('name')
+            email = request.form.get('email')
+            password = request.form.get('password')
+            role = request.form.get('role', 'user')
+
+            if User.query.filter_by(email=email).first():
+                flash('Email already registered', 'error')
+                return redirect(url_for('admin_add_user'))
+
+            hashed_password = generate_password_hash(password)
+            new_user = User(email=email, password=hashed_password, name=name, role=role)
+            db.session.add(new_user)
+            db.session.commit()
+            flash('User created successfully', 'success')
+            return redirect(url_for('admin_users'))
+
+        return render_template('admin/users/add.html')
+
+    @app.route('/admin/users/edit/<int:id>', methods=['GET', 'POST'])
+    @login_required
+    @admin_required
+    def admin_edit_user(id):
+        user = User.query.get_or_404(id)
+        if request.method == 'POST':
+            user.name = request.form.get('name')
+            user.email = request.form.get('email')
+            role = request.form.get('role', 'user')
+            user.role = role
+            password = request.form.get('password')
+            if password:
+                user.password = generate_password_hash(password)
+            db.session.commit()
+            flash('User updated successfully', 'success')
+            return redirect(url_for('admin_users'))
+
+        return render_template('admin/users/edit.html', user=user)
+
+    @app.route('/admin/users/delete/<int:id>')
+    @login_required
+    @admin_required
+    def admin_delete_user(id):
+        user = User.query.get_or_404(id)
+        # Prevent deleting self
+        if user.id == current_user.id:
+            flash('You cannot delete your own account while logged in.', 'error')
+            return redirect(url_for('admin_users'))
+        db.session.delete(user)
+        db.session.commit()
+        flash('User deleted successfully', 'success')
+        return redirect(url_for('admin_users'))
+
+    # Admin product management
+    @app.route('/admin/products')
+    @login_required
+    @admin_required
+    def admin_products():
+        products = Product.query.order_by(Product.created_at.desc()).all()
+        return render_template('admin/products/index.html', products=products)
+
+    @app.route('/admin/products/add', methods=['GET', 'POST'])
+    @login_required
+    @admin_required
+    def admin_add_product():
+        if request.method == 'POST':
+            name = request.form.get('name')
+            description = request.form.get('description')
+            try:
+                price = float(request.form.get('price') or 0)
+            except ValueError:
+                price = 0.0
+            try:
+                quantity = int(request.form.get('quantity') or 0)
+            except ValueError:
+                quantity = 0
+            category = request.form.get('category')
+            try:
+                low_stock_threshold = int(request.form.get('low_stock_threshold') or 10)
+            except ValueError:
+                low_stock_threshold = 10
+
+            new_product = Product(
+                name=name,
+                description=description,
+                price=price,
+                quantity=quantity,
+                category=category,
+                low_stock_threshold=low_stock_threshold
+            )
+            db.session.add(new_product)
+            db.session.commit()
+            flash('Product created successfully', 'success')
+            return redirect(url_for('admin_products'))
+
+        return render_template('admin/products/add.html')
+
+    @app.route('/admin/products/edit/<int:id>', methods=['GET', 'POST'])
+    @login_required
+    @admin_required
+    def admin_edit_product(id):
+        product = Product.query.get_or_404(id)
+        if request.method == 'POST':
+            product.name = request.form.get('name')
+            product.description = request.form.get('description')
+            try:
+                product.price = float(request.form.get('price') or product.price)
+            except ValueError:
+                pass
+            try:
+                product.quantity = int(request.form.get('quantity') or product.quantity)
+            except ValueError:
+                pass
+            product.category = request.form.get('category')
+            try:
+                product.low_stock_threshold = int(request.form.get('low_stock_threshold') or product.low_stock_threshold)
+            except ValueError:
+                pass
+            db.session.commit()
+            flash('Product updated successfully', 'success')
+            return redirect(url_for('admin_products'))
+
+        return render_template('admin/products/edit.html', product=product)
+
+    @app.route('/admin/products/delete/<int:id>')
+    @login_required
+    @admin_required
+    def admin_delete_product(id):
+        product = Product.query.get_or_404(id)
+        db.session.delete(product)
+        db.session.commit()
+        flash('Product deleted successfully', 'success')
+        return redirect(url_for('admin_products'))
 
     @app.route('/logout')
     @login_required
@@ -116,6 +302,7 @@ def create_app():
 
     @app.route('/products/add', methods=['GET', 'POST'])
     @login_required
+    @admin_required
     def add_product():
         if request.method == 'POST':
             name = request.form.get('name')
@@ -144,6 +331,7 @@ def create_app():
 
     @app.route('/products/edit/<int:id>', methods=['GET', 'POST'])
     @login_required
+    @admin_required
     def edit_product(id):
         product = Product.query.get_or_404(id)
         
@@ -163,6 +351,7 @@ def create_app():
 
     @app.route('/products/delete/<int:id>')
     @login_required
+    @admin_required
     def delete_product(id):
         product = Product.query.get_or_404(id)
         db.session.delete(product)

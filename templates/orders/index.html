@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1>Orders</h1>
+<p><a class="btn btn-primary" href="{{ url_for('create_order') }}">Create Order</a></p>
+<table class="table table-striped">
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>Customer</th>
+            <th>Total</th>
+            <th>Status</th>
+            <th>Created At</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for o in orders %}
+        <tr>
+            <td>{{ o.id }}</td>
+            <td>{{ o.customer.name if o.customer else '—' }}</td>
+            <td>{{ o.total }}</td>
+            <td>{{ o.status }}</td>
+            <td>{{ o.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+            <td>
+                <a class="btn btn-sm btn-primary" href="{{ url_for('view_order', id=o.id) }}">View</a>
+                <a class="btn btn-sm btn-danger" href="{{ url_for('delete_order', id=o.id) }}" onclick="return confirm('Delete this order?');">Delete</a>
+            </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6">No orders found.</td></tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endblock %}
